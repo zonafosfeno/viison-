@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEXUS VISION</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;color:#fff;font-family:'Courier New',monospace;overflow:hidden;width:100vw;height:100vh}
+#video{position:absolute;width:100%;height:100%;object-fit:cover;display:none}
+#trailCanvas,#mainCanvas{position:absolute;top:0;left:0;width:100%;height:100%}
+#trailCanvas{z-index:1}
+#mainCanvas{z-index:2}
+#ui{position:absolute;top:0;left:0;width:100%;height:100%;z-index:10;pointer-events:none}
+#topBar{position:absolute;top:0;left:0;right:0;height:52px;background:linear-gradient(to bottom,rgba(0,0,0,.85),transparent);display:flex;align-items:center;padding:0 18px;gap:14px}
+#title{font-size:1.15em;font-weight:bold;color:#00ffcc;text-shadow:0 0 12px #00ffcc;letter-spacing:4px}
+.dot{width:7px;height:7px;border-radius:50%;background:#00ff88;animation:pulse 1.2s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.75)}}
+#fps{font-size:.65em;color:rgba(255,255,255,.35);letter-spacing:2px;margin-left:auto}
+#bottomBar{position:absolute;bottom:0;left:0;right:0;height:78px;background:linear-gradient(to top,rgba(0,0,0,.9),transparent);display:flex;align-items:flex-end;padding:10px 20px;gap:28px}
+.icard{display:flex;flex-direction:column;gap:2px}
+.ilabel{font-size:.58em;color:rgba(255,255,255,.45);text-transform:uppercase;letter-spacing:2px}
+.ival{font-size:1.05em;text-shadow:0 0 8px currentColor}
+#leftPanel{position:absolute;top:60px;left:10px;width:210px;display:flex;flex-direction:column;gap:4px}
+.plabel{font-size:.58em;color:rgba(255,255,255,.3);letter-spacing:2px;margin-bottom:4px}
+.otag{padding:5px 10px;border-radius:4px;font-size:.72em;background:rgba(0,0,0,.65);border-left:3px solid #00ffcc;animation:slideIn .25s ease}
+@keyframes slideIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:translateX(0)}}
+.prompt-text{font-size:.6em;color:rgba(255,255,255,.4);font-style:italic;margin-top:1px}
+#btns{position:absolute;top:8px;right:16px;display:flex;gap:8px;pointer-events:all}
+.btn{padding:7px 14px;font-family:'Courier New',monospace;font-size:.75em;cursor:pointer;border-radius:4px;text-transform:uppercase;letter-spacing:2px;transition:all .2s}
+#audioBtn{background:rgba(0,255,100,.1);border:1px solid rgba(0,255,100,.4);color:#00ff64}
+#audioBtn:hover{background:rgba(0,255,100,.25)}
+#audioBtn.on{color:#00ff88;border-color:#00ff88;box-shadow:0 0 10px rgba(0,255,100,.4)}
+#recBtn{background:rgba(255,0,50,.15);border:1px solid rgba(255,0,50,.4);color:#ff3366}
+#recBtn:hover{background:rgba(255,0,50,.3)}
+#recBtn.rec{animation:recPulse .5s infinite}
+@keyframes recPulse{0%,100%{box-shadow:0 0 8px rgba(255,0,50,.5)}50%{box-shadow:0 0 22px rgba(255,0,50,1)}}
+#weatherRow{position:absolute;bottom:88px;right:16px;display:flex;gap:8px;pointer-events:all}
+#weatherRow input{padding:5px 10px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.25);color:#fff;font-family:'Courier New',monospace;font-size:.72em;border-radius:4px;width:210px}
+#weatherRow input::placeholder{color:rgba(255,255,255,.3)}
+#weatherRow button{padding:5px 10px;background:rgba(0,150,255,.15);border:1px solid rgba(0,150,255,.35);color:#44aaff;font-family:'Courier New',monospace;font-size:.72em;cursor:pointer;border-radius:4px}
+#loading{position:absolute;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;transition:opacity .8s}
+#loadTitle{font-size:2.2em;color:#00ffcc;text-shadow:0 0 20px #00ffcc;letter-spacing:10px;margin-bottom:20px}
+#loadMsg{font-size:.85em;color:rgba(255,255,255,.5);letter-spacing:2px;margin-top:12px}
+.bar{width:220px;height:2px;background:rgba(255,255,255,.08);overflow:hidden}
+.bar::after{content:'';display:block;width:45%;height:100%;background:linear-gradient(to right,transparent,#00ffcc,transparent);animation:scan 1s infinite}
+@keyframes scan{from{transform:translateX(-100%)}to{transform:translateX(320%)}}</style>
+</head>
+<body>
+<video id="video" autoplay muted playsinline></video>
+<canvas id="trailCanvas"></canvas>
+<canvas id="mainCanvas"></canvas>
+<div id="ui">
+  <div id="topBar">
+    <div class="dot"></div>
+    <div id="title">◈ NEXUS VISION</div>
+    <div id="fps">0 FPS</div>
+  </div>
+  <div id="leftPanel"><div class="plabel">▸ DETECTED</div></div>
+  <div id="bottomBar">
+    <div class="icard"><div class="ilabel">☁ Weather</div><div class="ival" id="wdisp" style="color:#ffcc44">—</div></div>
+    <div class="icard"><div class="ilabel">⚡ BPM</div><div class="ival" id="bdisp" style="color:#ff6644">120</div></div>
+    <div class="icard"><div class="ilabel">🔗 Network</div><div class="ival" id="ndisp" style="color:#44ffcc">0 dev</div></div>
+    <div class="icard"><div class="ilabel">👁 Objects</div><div class="ival" id="odisp" style="color:#cc44ff">0</div></div>
+    <div class="icard"><div class="ilabel">✦ Particles</div><div class="ival" id="pdisp" style="color:#44aaff">0</div></div>
+  </div>
+  <div id="btns">
+    <button class="btn" id="audioBtn" onclick="startAudio()">♪ AUDIO</button>
+    <button class="btn" id="recBtn" onclick="toggleRec()">⬤ REC</button>
+  </div>
+  <div id="weatherRow">
+    <input id="apiKey" placeholder="OpenWeatherMap API Key (opcional)" />
+    <button onclick="setWeatherKey()">SET</button>
+  </div>
+</div>
+<div id="loading">
+  <div id="loadTitle">NEXUS VISION</div>
+  <div class="bar"></div>
+  <div id="loadMsg">Initializing…</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
+<script>
+// ── CANVAS / VIDEO ──────────────────────────────────────────────
+const video   = document.getElementById('video');
+const trailCv = document.getElementById('trailCanvas');
+const mainCv  = document.getElementById('mainCanvas');
+const tCtx    = trailCv.getContext('2d');
+const mCtx    = mainCv.getContext('2d');
+
+function resize(){
+  const w=innerWidth, h=innerHeight;
+  trailCv.width=mainCv.width=w;
+  trailCv.height=mainCv.height=h;
+}
+addEventListener('resize',resize); resize();
+
+// ── STATE ───────────────────────────────────────────────────────
+const S = {
+  dets:[], particles:[], matCols:[], rainDrops:[], snowFlakes:[],
+  weather:{cond:'clear',temp:25,name:'Soleado',emoji:'☀️',effect:'clear'},
+  net:{count:5, list:[]},
+  bpm:120, paletteHue:35, paletteSat:80, paletteLit:60,
+  audioOn:false, recording:false, recorder:null, chunks:[],
+  lastDetTime:0, stormFlash:0, t:0, frames:0, fps:0, lastFpsT:0,
+  apiKey:'', simWeatherIdx:0
+};
+
+// ── CAMERA ──────────────────────────────────────────────────────
+async function initCamera(){
+  setMsg('Requesting camera…');
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video:{width:{ideal:1280},height:{ideal:720}}, audio:false
+  });
+  video.srcObject = stream;
+  await new Promise(r => video.onloadedmetadata = r);
+  video.play();
+}
+
+// ── COCO-SSD ────────────────────────────────────────────────────
+let model = null;
+async function initModel(){
+  setMsg('Loading AI model (COCO-SSD)…');
+  model = await cocoSsd.load({base:'lite_mobilenet_v2'});
+}
+
+async function detect(){
+  if(!model || video.readyState<2) return;
+  const now=performance.now();
+  if(now-S.lastDetTime < 280) return;
+  S.lastDetTime=now;
+  try{
+    S.dets = await model.detect(video, 8, 0.38);
+    updateSidebar();
+    updateAudioDynamic();
+    spawnParticles();
+  }catch(e){}
+}
+
+// ── WEATHER ─────────────────────────────────────────────────────
+const WCFG = {
+  clear:        {pal:[35,90,65],  bpm:120, name:'Soleado',   emoji:'☀️',  fx:'clear'},
+  clouds:       {pal:[210,20,55], bpm:100, name:'Nublado',   emoji:'☁️',  fx:'cloudy'},
+  rain:         {pal:[210,80,45], bpm:90,  name:'Lluvia',    emoji:'🌧️', fx:'rain'},
+  drizzle:      {pal:[200,60,50], bpm:85,  name:'Llovizna',  emoji:'🌦️', fx:'rain'},
+  thunderstorm: {pal:[270,60,40], bpm:160, name:'Tormenta',  emoji:'⛈️', fx:'storm'},
+  snow:         {pal:[200,30,85], bpm:75,  name:'Nieve',     emoji:'❄️',  fx:'snow'},
+  mist:         {pal:[180,15,65], bpm:80,  name:'Niebla',    emoji:'🌫️', fx:'cloudy'},
+  fog:          {pal:[180,15,65], bpm:80,  name:'Niebla',    emoji:'🌫️', fx:'cloudy'},
+  haze:         {pal:[30,40,60],  bpm:95,  name:'Neblina',   emoji:'🌁', fx:'cloudy'},
+};
+const WCONDS = ['clear','clouds','rain','thunderstorm','snow'];
+const WTEMPS = {clear:28, clouds:18, rain:15, thunderstorm:12, snow:-2};
+
+function applyWeather(cond){
+  const cfg = WCFG[cond] || WCFG.clear;
+  S.weather = {cond, temp:WTEMPS[cond]||20, name:cfg.name, emoji:cfg.emoji, fx:cfg.fx};
+  S.paletteHue=cfg.pal[0]; S.paletteSat=cfg.pal[1]; S.paletteLit=cfg.pal[2];
+  S.bpm = cfg.bpm;
+  document.getElementById('bdisp').textContent = S.bpm;
+  document.getElementById('wdisp').textContent = `${cfg.emoji} ${S.weather.temp}°C`;
+  if(S.audioOn) Tone.Transport.bpm.rampTo(S.bpm, 2);
+}
+
+function simWeather(){
+  applyWeather(WCONDS[S.simWeatherIdx++ % WCONDS.length]);
+  setTimeout(simWeather, 25000 + Math.random()*15000);
+}
+
+async function fetchWeather(){
+  try{
+    const url=`https://api.openweathermap.org/data/2.5/weather?q=Buenos+Aires&appid=${S.apiKey}&units=metric`;
+    const d = await (await fetch(url)).json();
+    const cond = d.weather[0].main.toLowerCase();
+    const cfg = WCFG[cond] || WCFG.clear;
+    S.weather.temp = Math.round(d.main.temp);
+    applyWeather(cond);
+  }catch(e){ simWeather(); }
+  setTimeout(fetchWeather, 300000);
+}
+
+function setWeatherKey(){
+  S.apiKey = document.getElementById('apiKey').value.trim();
+  if(S.apiKey) fetchWeather(); else simWeather();
+}
+
+// ── NETWORK SIMULATION ──────────────────────────────────────────
+const FAKE_DEV = [
+  {ip:'192.168.1.1',  type:'Router',       vendor:'TP-Link'},
+  {ip:'192.168.1.2',  type:'Smartphone',   vendor:'Samsung'},
+  {ip:'192.168.1.3',  type:'Laptop',       vendor:'Apple'},
+  {ip:'192.168.1.4',  type:'Smart TV',     vendor:'LG'},
+  {ip:'192.168.1.5',  type:'Tablet',       vendor:'Lenovo'},
+  {ip:'192.168.1.6',  type:'Desktop',      vendor:'Dell'},
+  {ip:'192.168.1.7',  type:'Smart Speaker',vendor:'Amazon'},
+  {ip:'192.168.1.8',  type:'Printer',      vendor:'HP'},
+  {ip:'192.168.1.9',  type:'Console',      vendor:'Sony'},
+  {ip:'192.168.1.10', type:'IoT Light',    vendor:'Philips'},
+  {ip:'192.168.1.11', type:'Smartphone',   vendor:'Xiaomi'},
+  {ip:'192.168.1.12', type:'RPi',          vendor:'Raspberry'},
+];
+
+function scanNetwork(){
+  const n = 3 + Math.floor(Math.random()*9);
+  S.net = {count:n, list:FAKE_DEV.slice(0,n)};
+  document.getElementById('ndisp').textContent = `${n} dev`;
+  setTimeout(scanNetwork, 8000+Math.random()*7000);
+}
+
+// ── AUDIO ────────────────────────────────────────────────────────
+let synths={}, loops={};
+async function startAudio(){
+  if(S.audioOn) return;
+  await Tone.start();
+  S.audioOn = true;
+  const btn=document.getElementById('audioBtn');
+  btn.textContent='♪ ON'; btn.classList.add('on');
+
+  const rev  = new Tone.Reverb({decay:3.5,wet:.4}).toDestination();
+  const dly  = new Tone.FeedbackDelay({delayTime:'8n',feedback:.3,wet:.2}).connect(rev);
+  const dist = new Tone.Distortion({distortion:.1,wet:.1}).connect(dly);
+
+  synths.bass  = new Tone.Synth({oscillator:{type:'triangle'},envelope:{attack:.01,decay:.2,sustain:.5,release:.6}}).connect(dist);
+  synths.bass.volume.value = -5;
+  synths.mel   = new Tone.PolySynth(Tone.Synth,{oscillator:{type:'sine'},envelope:{attack:.06,decay:.3,sustain:.3,release:1.2}}).connect(rev);
+  synths.mel.volume.value = -12;
+  synths.perc  = new Tone.MembraneSynth({pitchDecay:.05,octaves:6,envelope:{attack:.001,decay:.18,sustain:0,release:.1}}).connect(dist);
+  synths.perc.volume.value = -8;
+  synths.noise = new Tone.NoiseSynth({noise:{type:'pink'},envelope:{attack:1,decay:0,sustain:1,release:1}}).connect(rev);
+  synths.noise.volume.value = -40;
+
+  loops.bass = new Tone.Sequence((t,n)=>{ if(n) synths.bass.triggerAttackRelease(n,'8n',t); },
+    ['C2',null,'C2',null,'G1',null,'C2',null],'8n');
+  loops.mel  = new Tone.Sequence((t,n)=>{ if(n) synths.mel.triggerAttackRelease(n,'16n',t); },
+    getMelPat(),'16n');
+  loops.perc = new Tone.Sequence((t,n)=>{ synths.perc.triggerAttackRelease(n,'16n',t); },
+    getPercPat(),'16n');
+
+  Tone.Transport.bpm.value = S.bpm;
+  Tone.Transport.start();
+  loops.bass.start(0); loops.mel.start(0); loops.perc.start(0);
+}
+
+const SCALES = {
+  clear:        ['E4','G4','A4','B4','E5',null,'D5',null],
+  clouds:       ['D4',null,'F4','A4',null,'C5',null,'Bb4'],
+  rain:         ['A3','C4','E4',null,'G4',null,'A4','E4'],
+  thunderstorm: ['C4','Eb4','G4','Bb4','C5',null,'Ab4',null],
+  snow:         ['C5','E5','G5',null,'A5','G5',null,'E5'],
+};
+function getMelPat(){
+  const base = (SCALES[S.weather.cond]||SCALES.clear).slice();
+  const n = Math.min(S.net.count, base.length);
+  return base.map((v,i)=> i<n ? v : null);
+}
+function getPercPat(){
+  const o = S.dets.length;
+  const p=['C1',null,null,null,'C1',null,'C1',null,'C1',null,null,null,'C1',null,null,null];
+  if(o>2) p[2]='C1'; if(o>4) p[5]='C1'; if(o>6) p[9]='C1';
+  return p;
+}
+function updateAudioDynamic(){
+  if(!S.audioOn) return;
+  if(loops.mel)  loops.mel.events  = getMelPat();
+  if(loops.perc) loops.perc.events = getPercPat();
+  const noiseVol = (S.weather.fx==='rain'||S.weather.fx==='storm') ? -18 : -40;
+  synths.noise?.volume.rampTo(noiseVol, 2);
+}
+
+// ── PARTICLES ────────────────────────────────────────────────────
+class Particle{
+  constructor(x,y,cat){
+    this.x=x; this.y=y;
+    this.vx=(Math.random()-.5)*4;
+    this.vy=-1-Math.random()*3;
+    this.life=1; this.decay=.01+Math.random()*.025;
+    this.size=2+Math.random()*4;
+    this.hue = cat==='plant'  ? 100+Math.random()*60 :
+               cat==='animal' ? Math.random()*360 :
+               cat==='person' ? 270+Math.random()*60 :
+               cat==='vehicle'? 200+Math.random()*30 :
+               Math.random()*360;
+  }
+  update(){ this.x+=this.vx; this.y+=this.vy; this.vy+=.06; this.life-=this.decay; }
+  draw(ctx){
+    ctx.save();
+    ctx.globalAlpha=Math.max(0,this.life);
+    ctx.fillStyle=`hsl(${this.hue},100%,65%)`;
+    ctx.shadowBlur=8; ctx.shadowColor=`hsl(${this.hue},100%,60%)`;
+    ctx.beginPath(); ctx.arc(this.x,this.y,this.size,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+function spawnParticles(){
+  const max = 60 + S.net.count*12;
+  S.dets.forEach(d=>{
+    const cat=catOf(d.class);
+    const [x,y,w,h]=d.bbox;
+    const n = cat==='animal'?5 : cat==='plant'?4 : cat==='person'?3 : 2;
+    for(let i=0;i<n&&S.particles.length<max;i++)
+      S.particles.push(new Particle(x+Math.random()*w, y+Math.random()*h, cat));
+  });
+  S.particles=S.particles.filter(p=>p.life>0);
+  S.particles.forEach(p=>p.update());
+}
+
+// ── CATEGORY + COLORS ────────────────────────────────────────────
+function catOf(cls){
+  if(cls==='person') return 'person';
+  if(['car','truck','motorcycle','bus','bicycle'].includes(cls)) return 'vehicle';
+  if(cls==='cell phone') return 'phone';
+  if(cls==='laptop') return 'laptop';
+  if(cls==='potted plant') return 'plant';
+  if(['bird','cat','dog','horse','sheep','cow','elephant','bear','zebra','giraffe'].includes(cls)) return 'animal';
+  if(['chair','couch','bench','dining table'].includes(cls)) return 'furniture';
+  if(['bottle','wine glass','cup'].includes(cls)) return 'bottle';
+  return 'default';
+}
+const COLS = {
+  person:   [[255,50,255],[50,255,255]],
+  vehicle:  [[150,210,255],[255,255,255]],
+  phone:    [[255,50,100],[100,255,200]],
+  laptop:   [[0,220,50],[100,255,120]],
+  plant:    [[50,255,80],[80,200,50]],
+  animal:   [[255,150,50],[255,50,200]],
+  furniture:[[100,150,255],[200,210,255]],
+  bottle:   [[50,200,255],[100,120,255]],
+  default:  [[200,200,200],[255,255,255]]
+};
+const FILTER_NAMES={person:'NEON PSYCH',vehicle:'CHROME SPEED',phone:'GLITCH',
+  laptop:'MATRIX',plant:'BIO GLOW',animal:'MAGIC FUR',furniture:'BLUEPRINT',
+  bottle:'LIQUID',default:'SCAN'};
+
+// ── PROMPTS ──────────────────────────────────────────────────────
+const PROMPTS = {
+  person:   {clear:'aura de fuego dorado',clouds:'silueta entre niebla',rain:'figura en la lluvia',thunderstorm:'sombra entre relámpagos',snow:'calma en la nieve'},
+  vehicle:  {clear:'velocidad bajo el sol',clouds:'cromo en la bruma',rain:'reflejo mojado',thunderstorm:'metal en la tormenta',snow:'hielo en movimiento'},
+  phone:    {clear:'señales digitales',clouds:'interferencia estática',rain:'glitch acuático',thunderstorm:'caos de datos',snow:'código congelado'},
+  laptop:   {clear:'matrix luminosa',clouds:'terminal nebuloso',rain:'datos en lluvia',thunderstorm:'hack en la tormenta',snow:'código helado'},
+  plant:    {clear:'vida bajo el sol',clouds:'verde en la penumbra',rain:'floreciendo en lluvia',thunderstorm:'raíces en la tormenta',snow:'brote en el frío'},
+  animal:   {clear:'magia salvaje',clouds:'espíritu en la bruma',rain:'fur mojado y brillante',thunderstorm:'fuerza elemental',snow:'criatura de nieve'},
+  furniture:{clear:'arquitectura viva',clouds:'estructura en sombras',rain:'geometría húmeda',thunderstorm:'diseño en caos',snow:'forma bajo hielo'},
+  bottle:   {clear:'líquido cristalino',clouds:'refracción nublada',rain:'agua en agua',thunderstorm:'tormenta embotellada',snow:'escarcha líquida'},
+  default:  {clear:'entidad desconocida',clouds:'forma en la bruma',rain:'presencia mojada',thunderstorm:'anomalía eléctrica',snow:'criatura helada'},
+};
+function getPrompt(cat){
+  return (PROMPTS[cat]||PROMPTS.default)[S.weather.cond] || 'entidad detectada';
+}
+
+// ── MATRIX RAIN ──────────────────────────────────────────────────
+const MCHARS='01アイウエオカキクケコＡＢＣＤＥabcdefghij0110';
+function buildMatCols(x,y,w,h){
+  S.matCols=[];
+  const cols=Math.max(1,Math.floor(w/14));
+  for(let i=0;i<cols;i++)
+    S.matCols.push({x:x+i*14, y:y-Math.random()*h, maxY:y+h, spd:.8+Math.random()*2});
+}
+function drawMatrix(ctx,x,y,w,h){
+  if(S.matCols.length===0) buildMatCols(x,y,w,h);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
+  const rows=Math.ceil(h/15);
+  S.matCols.forEach(c=>{
+    c.y+=c.spd;
+    if(c.y>c.maxY) c.y=y-20;
+    for(let i=0;i<rows;i++){
+      const cy=c.y-i*15;
+      if(cy<y||cy>y+h) continue;
+      const a=1-i/rows;
+      ctx.font='12px monospace';
+      ctx.fillStyle=i===0?`rgba(200,255,200,${a})`:`rgba(0,190,60,${a*.7})`;
+      ctx.fillText(MCHARS[Math.floor(Math.random()*MCHARS.length)], c.x, cy);
+    }
+  });
+  ctx.restore();
+}
+
+// ── WEATHER EFFECTS ──────────────────────────────────────────────
+function initFX(){
+  const W=mainCv.width, H=mainCv.height;
+  S.rainDrops=Array.from({length:220},()=>({
+    x:Math.random()*W, y:Math.random()*H,
+    spd:7+Math.random()*9, len:14+Math.random()*22, a:.25+Math.random()*.5
+  }));
+  S.snowFlakes=Array.from({length:160},()=>({
+    x:Math.random()*W, y:Math.random()*H,
+    r:1+Math.random()*3, spd:.4+Math.random()*1.8,
+    drift:(Math.random()-.5)*.4, a:.5+Math.random()*.5
+  }));
+}
+
+function drawFX(ctx, fx){
+  const W=mainCv.width, H=mainCv.height;
+  if(fx==='rain'||fx==='storm'){
+    ctx.save();
+    ctx.strokeStyle = fx==='storm'?'rgba(200,200,255,.55)':'rgba(140,180,255,.45)';
+    ctx.lineWidth=1;
+    S.rainDrops.forEach(d=>{
+      d.y+=d.spd; d.x-=1.5;
+      if(d.y>H){d.y=0;d.x=Math.random()*W;}
+      if(d.x<0) d.x=W;
+      ctx.globalAlpha=d.a;
+      ctx.beginPath(); ctx.moveTo(d.x,d.y); ctx.lineTo(d.x-2,d.y+d.len); ctx.stroke();
+    });
+    ctx.restore();
+    if(fx==='storm'&&Math.random()<.006) S.stormFlash=12;
+    if(S.stormFlash>0){
+      ctx.save();
+      ctx.fillStyle=`rgba(230,210,255,${S.stormFlash/60})`;
+      ctx.fillRect(0,0,W,H);
+      ctx.restore();
+      S.stormFlash--;
+    }
+  }
+  if(fx==='snow'){
+    ctx.save();
+    S.snowFlakes.forEach(f=>{
+      f.y+=f.spd; f.x+=f.drift;
+      if(f.y>H){f.y=0;f.x=Math.random()*W;}
+      if(f.x<0||f.x>W) f.x=Math.random()*W;
+      ctx.globalAlpha=f.a;
+      ctx.fillStyle='rgba(220,240,255,.95)';
+      ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,Math.PI*2); ctx.fill();
+    });
+    ctx.restore();
+  }
+}
+
+// ── FILTERS ──────────────────────────────────────────────────────
+function drawFilter(ctx, det, t){
+  const [x,y,w,h]=det.bbox;
+  const cat=catOf(det.class);
+  switch(cat){
+    case 'person':    filterPerson(ctx,x,y,w,h,t);   break;
+    case 'vehicle':   filterVehicle(ctx,x,y,w,h,t);  break;
+    case 'phone':     filterPhone(ctx,x,y,w,h,t);    break;
+    case 'laptop':    filterLaptop(ctx,x,y,w,h,t);   break;
+    case 'plant':     filterPlant(ctx,x,y,w,h,t);    break;
+    case 'animal':    filterAnimal(ctx,x,y,w,h,t);   break;
+    case 'furniture': filterFurniture(ctx,x,y,w,h,t);break;
+    case 'bottle':    filterBottle(ctx,x,y,w,h,t);   break;
+    default:          filterDefault(ctx,x,y,w,h,cat);break;
+  }
+  drawLabel(ctx,det,x,y,w,cat);
+}
+
+function filterPerson(ctx,x,y,w,h,t){
+  const hue=(t*110)%360;
+  ctx.save();
+  for(let i=4;i>=0;i--){
+    ctx.strokeStyle=`hsla(${hue+i*50},100%,65%,${.95-i*.16})`;
+    ctx.lineWidth=2+i*2.5;
+    ctx.shadowBlur=14+i*12; ctx.shadowColor=`hsla(${hue+i*50},100%,60%,.8)`;
+    ctx.strokeRect(x-i*3,y-i*3,w+i*6,h+i*6);
+  }
+  const bs=Math.min(w,h)*.15;
+  ctx.strokeStyle=`hsla(${hue+200},100%,85%,1)`;
+  ctx.lineWidth=3; ctx.shadowBlur=20; ctx.shadowColor=`hsla(${hue+200},100%,65%,1)`;
+  [[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]].forEach(([cx,cy,dx,dy])=>{
+    ctx.beginPath(); ctx.moveTo(cx,cy+dy*bs); ctx.lineTo(cx,cy); ctx.lineTo(cx+dx*bs,cy); ctx.stroke();
+  });
+  ctx.globalAlpha=.08;
+  ctx.strokeStyle=`hsla(${hue},70%,70%,.6)`; ctx.lineWidth=1; ctx.shadowBlur=0;
+  for(let sy=y;sy<y+h;sy+=4){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+w,sy);ctx.stroke();}
+  ctx.restore();
+}
+
+function filterVehicle(ctx,x,y,w,h,t){
+  const cx=x+w/2, cy=y+h/2;
+  ctx.save();
+  ctx.lineWidth=1;
+  for(let i=0;i<20;i++){
+    const a=(i/20)*Math.PI*2;
+    const r=Math.max(w,h)*.52;
+    const len=18+Math.random()*55;
+    ctx.strokeStyle=`rgba(180,220,255,${.15+Math.random()*.35})`;
+    ctx.beginPath();
+    ctx.moveTo(cx+Math.cos(a)*r, cy+Math.sin(a)*r);
+    ctx.lineTo(cx+Math.cos(a)*(r+len), cy+Math.sin(a)*(r+len));
+    ctx.stroke();
+  }
+  const g=ctx.createLinearGradient(x,y,x+w,y+h);
+  g.addColorStop(0,'rgba(150,200,255,.9)');
+  g.addColorStop(.5,'rgba(255,255,255,1)');
+  g.addColorStop(1,'rgba(120,160,220,.9)');
+  ctx.strokeStyle=g; ctx.lineWidth=3;
+  ctx.shadowBlur=14; ctx.shadowColor='rgba(150,200,255,.8)';
+  ctx.strokeRect(x,y,w,h);
+  ctx.restore();
+}
+
+function filterPhone(ctx,x,y,w,h,t){
+  const off=4+Math.sin(t*22)*3;
+  ctx.save();
+  ctx.globalCompositeOperation='screen';
+  ctx.globalAlpha=.3;
+  ctx.fillStyle='rgba(255,0,0,.35)'; ctx.fillRect(x+off,y,w,h);
+  ctx.fillStyle='rgba(0,255,255,.35)'; ctx.fillRect(x-off,y,w,h);
+  ctx.restore();
+  if(Math.random()>.65){
+    ctx.save();
+    for(let i=0;i<6;i++){
+      const gy=y+Math.random()*h, gh=2+Math.random()*9;
+      ctx.fillStyle=`rgba(255,255,255,${.08+Math.random()*.25})`;
+      ctx.fillRect(x+(Math.random()-.5)*20, gy, w, gh);
+    }
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.strokeStyle='rgba(255,40,100,.9)'; ctx.lineWidth=2;
+  ctx.shadowBlur=10; ctx.shadowColor='rgba(255,40,100,.8)';
+  ctx.strokeRect(x,y,w,h);
+  const sy=y+((t*190)%h);
+  ctx.strokeStyle='rgba(80,255,190,.85)'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(x,sy); ctx.lineTo(x+w,sy); ctx.stroke();
+  ctx.restore();
+}
+
+function filterLaptop(ctx,x,y,w,h,t){
+  ctx.save();
+  ctx.fillStyle='rgba(0,18,0,.5)'; ctx.fillRect(x,y,w,h);
+  drawMatrix(ctx,x,y,w,h);
+  ctx.strokeStyle='rgba(0,220,50,.9)'; ctx.lineWidth=2;
+  ctx.shadowBlur=12; ctx.shadowColor='rgba(0,220,50,.8)';
+  ctx.strokeRect(x,y,w,h);
+  ctx.fillStyle='rgba(0,18,0,.8)'; ctx.fillRect(x,y,w,22);
+  ctx.fillStyle='rgba(0,220,50,.9)'; ctx.font='11px monospace';
+  ctx.fillText('root@nexus:~$ analyze --live',x+6,y+14);
+  ctx.restore();
+}
+
+function filterPlant(ctx,x,y,w,h,t){
+  const pulse=.5+.5*Math.sin(t*5);
+  ctx.save();
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,0,x+w/2,y+h/2,Math.max(w,h)/2);
+  g.addColorStop(0,'rgba(50,255,80,0)');
+  g.addColorStop(.7,`rgba(50,255,80,${.04+pulse*.05})`);
+  g.addColorStop(1,`rgba(50,255,80,${.1+pulse*.1})`);
+  ctx.fillStyle=g; ctx.fillRect(x-20,y-20,w+40,h+40);
+  ctx.strokeStyle=`rgba(80,255,100,${.65+pulse*.3})`; ctx.lineWidth=2;
+  ctx.shadowBlur=20+pulse*15; ctx.shadowColor='rgba(50,255,50,.8)';
+  ctx.strokeRect(x,y,w,h);
+  ctx.restore();
+}
+
+function filterAnimal(ctx,x,y,w,h,t){
+  const cx=x+w/2, cy=y+h/2;
+  ctx.save();
+  for(let i=0;i<10;i++){
+    const a=(i/10)*Math.PI*2+t*2.2;
+    const r=Math.max(w,h)/2+18;
+    const hue=(i*36+t*55)%360;
+    ctx.fillStyle=`hsl(${hue},100%,70%)`;
+    ctx.shadowBlur=10; ctx.shadowColor=`hsl(${hue},100%,55%)`;
+    ctx.globalAlpha=.9;
+    ctx.beginPath(); ctx.arc(cx+Math.cos(a)*r, cy+Math.sin(a)*r*.65, 4,0,Math.PI*2); ctx.fill();
+  }
+  ctx.strokeStyle='rgba(255,180,255,.85)'; ctx.lineWidth=2;
+  ctx.shadowBlur=14; ctx.shadowColor='rgba(255,140,255,.8)';
+  ctx.setLineDash([5,5]); ctx.lineDashOffset=-t*28;
+  ctx.strokeRect(x,y,w,h);
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function filterFurniture(ctx,x,y,w,h,t){
+  ctx.save();
+  ctx.strokeStyle='rgba(80,140,255,.35)'; ctx.lineWidth=.8;
+  for(let gx=x;gx<x+w;gx+=20){ctx.beginPath();ctx.moveTo(gx,y);ctx.lineTo(gx,y+h);ctx.stroke();}
+  for(let gy=y;gy<y+h;gy+=20){ctx.beginPath();ctx.moveTo(x,gy);ctx.lineTo(x+w,gy);ctx.stroke();}
+  ctx.strokeStyle='rgba(100,170,255,.9)'; ctx.lineWidth=2;
+  ctx.shadowBlur=8; ctx.shadowColor='rgba(100,170,255,.6)';
+  ctx.strokeRect(x,y,w,h);
+  ctx.strokeStyle='rgba(100,170,255,.3)'; ctx.lineWidth=.8;
+  ctx.beginPath();ctx.moveTo(x+w/2,y);ctx.lineTo(x+w/2,y+h);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x,y+h/2);ctx.lineTo(x+w,y+h/2);ctx.stroke();
+  ctx.restore();
+}
+
+function filterBottle(ctx,x,y,w,h,t){
+  const wave=Math.sin(t*4)*5;
+  ctx.save();
+  const g=ctx.createLinearGradient(x,y,x,y+h);
+  g.addColorStop(0,'rgba(50,140,255,.04)');
+  g.addColorStop(.5+Math.sin(t*3)*.08,'rgba(100,200,255,.14)');
+  g.addColorStop(1,'rgba(40,100,200,.08)');
+  ctx.fillStyle=g; ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle='rgba(80,200,255,.9)'; ctx.lineWidth=2;
+  ctx.shadowBlur=12; ctx.shadowColor='rgba(50,150,255,.8)';
+  ctx.strokeRect(x,y+wave,w,h);
+  ctx.restore();
+}
+
+function filterDefault(ctx,x,y,w,h,cat){
+  const c=(COLS[cat]||COLS.default)[0];
+  ctx.save();
+  ctx.strokeStyle=`rgba(${c.join(',')},0.8)`; ctx.lineWidth=2;
+  ctx.shadowBlur=10; ctx.shadowColor=`rgba(${c.join(',')},0.6)`;
+  ctx.strokeRect(x,y,w,h);
+  ctx.restore();
+}
+
+// ── LABEL ────────────────────────────────────────────────────────
+function drawLabel(ctx,det,x,y,w,cat){
+  const c=(COLS[cat]||COLS.default)[0];
+  const label=`${det.class} ${Math.round(det.score*100)}%`;
+  const prompt=getPrompt(cat);
+  ctx.save();
+  ctx.font='bold 12px "Courier New",monospace';
+  const tw=ctx.measureText(label).width+16;
+  const lx=x, ly=Math.max(y-32,2);
+  ctx.fillStyle=`rgba(${c.join(',')},0.88)`;
+  roundRect(ctx,lx,ly,tw,22,4); ctx.fill();
+  ctx.fillStyle='#000'; ctx.fillText(label,lx+8,ly+14);
+  ctx.font='10px "Courier New",monospace';
+  ctx.fillStyle=`rgba(${c.join(',')},0.65)`;
+  ctx.fillText(`◈ ${FILTER_NAMES[cat]} · ${prompt}`,lx,ly+36);
+  ctx.restore();
+}
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath();
+}
+
+// ── SIDEBAR ──────────────────────────────────────────────────────
+function updateSidebar(){
+  const panel=document.getElementById('leftPanel');
+  [...panel.querySelectorAll('.otag')].forEach(e=>e.remove());
+  S.dets.forEach(det=>{
+    const cat=catOf(det.class);
+    const c=(COLS[cat]||COLS.default)[0];
+    const d=document.createElement('div'); d.className='otag';
+    d.style.borderLeftColor=`rgb(${c.join(',')})`;
+    d.innerHTML=`<span style="color:rgb(${c.join(',')})">◈</span> ${det.class} <span style="opacity:.5">${Math.round(det.score*100)}%</span>
+    <div class="prompt-text">${getPrompt(cat)}</div>`;
+    panel.appendChild(d);
+  });
+  document.getElementById('odisp').textContent=S.dets.length;
+  document.getElementById('pdisp').textContent=S.particles.length;
+}
+
+// ── TRAIL ────────────────────────────────────────────────────────
+function updateTrail(){
+  tCtx.save();
+  tCtx.fillStyle='rgba(0,0,0,.14)'; tCtx.fillRect(0,0,trailCv.width,trailCv.height);
+  tCtx.restore();
+  S.dets.forEach(d=>{
+    if(catOf(d.class)!=='person') return;
+    const [x,y,w,h]=d.bbox;
+    tCtx.save(); tCtx.globalAlpha=.25;
+    tCtx.drawImage(video,x,y,w,h,x,y,w,h);
+    tCtx.restore();
+  });
+}
+
+// ── WEATHER OVERLAY ──────────────────────────────────────────────
+function drawWeatherOverlay(ctx){
+  const W=mainCv.width, H=mainCv.height;
+  const {paletteHue:ph, paletteSat:ps, paletteLit:pl}=S;
+  ctx.save();
+  ctx.globalCompositeOperation='color'; ctx.globalAlpha=.07;
+  ctx.fillStyle=`hsl(${ph},${ps}%,${pl}%)`; ctx.fillRect(0,0,W,H);
+  ctx.restore();
+  ctx.save();
+  const vg=ctx.createRadialGradient(W/2,H/2,H*.28,W/2,H/2,H*.82);
+  vg.addColorStop(0,'rgba(0,0,0,0)');
+  vg.addColorStop(1,`hsla(${ph},70%,5%,.55)`);
+  ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
+  ctx.restore();
+}
+
+// ── RECORDING ────────────────────────────────────────────────────
+function toggleRec(){
+  const btn=document.getElementById('recBtn');
+  if(!S.recording){
+    const stream=mainCv.captureStream(30);
+    try{ S.recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp9'}); }
+    catch(e){ S.recorder=new MediaRecorder(stream); }
+    S.chunks=[];
+    S.recorder.ondataavailable=e=>{ if(e.data.size>0) S.chunks.push(e.data); };
+    S.recorder.onstop=()=>{
+      const blob=new Blob(S.chunks,{type:'video/webm'});
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      a.download=`nexus-${Date.now()}.webm`; a.click();
+    };
+    S.recorder.start(100);
+    S.recording=true; btn.textContent='⬛ STOP'; btn.classList.add('rec');
+  } else {
+    S.recorder.stop(); S.recording=false;
+    btn.textContent='⬤ REC'; btn.classList.remove('rec');
+  }
+}
+
+// ── RENDER LOOP ──────────────────────────────────────────────────
+function render(ts){
+  S.t=ts/1000; S.frames++;
+  if(ts-S.lastFpsT>=1000){
+    S.fps=S.frames; S.frames=0; S.lastFpsT=ts;
+    document.getElementById('fps').textContent=`${S.fps} FPS`;
+  }
+  const W=mainCv.width, H=mainCv.height;
+  mCtx.clearRect(0,0,W,H);
+  if(video.readyState>=2) mCtx.drawImage(video,0,0,W,H);
+  else{ mCtx.fillStyle='#111'; mCtx.fillRect(0,0,W,H); }
+  drawWeatherOverlay(mCtx);
+  drawFX(mCtx, S.weather.fx||'clear');
+  updateTrail();
+  mCtx.save(); mCtx.globalAlpha=.38; mCtx.drawImage(trailCv,0,0); mCtx.restore();
+  S.dets.forEach(d=>drawFilter(mCtx,d,S.t));
+  S.particles.forEach(p=>p.draw(mCtx));
+  detect();
+  requestAnimationFrame(render);
+}
+
+// ── INIT ─────────────────────────────────────────────────────────
+function setMsg(m){ document.getElementById('loadMsg').textContent=m; }
+
+async function init(){
+  try{ await initCamera(); } catch(e){ setMsg('Camera error: '+e.message); return; }
+  await initModel();
+  setMsg('Scanning network…');
+  scanNetwork();
+  setMsg('Initializing weather…');
+  simWeather();
+  initFX();
+  setMsg('Ready ✓');
+  setTimeout(()=>{
+    const el=document.getElementById('loading');
+    el.style.opacity='0';
+    setTimeout(()=>{ el.style.display='none'; requestAnimationFrame(render); },900);
+  },400);
+}
+
+init();
+</script>
+</body>
+</html>
